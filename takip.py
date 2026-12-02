@@ -78,12 +78,15 @@ def main():
     CREATE TABLE IF NOT EXISTS ilan(no TEXT PRIMARY KEY, tip TEXT, url TEXT, baslik TEXT, oda TEXT, m2 INT, kat TEXT,
       ilan_tarihi TEXT, ilk_gorulme TEXT, son_gorulme TEXT, aktif INT, ilk_fiyat INT, son_fiyat INT, kapanma TEXT);
     CREATE TABLE IF NOT EXISTS fiyat(no TEXT, tarih TEXT, fiyat INT, UNIQUE(no, tarih));
+    CREATE TABLE IF NOT EXISTS ozet(tarih TEXT, tip TEXT, oda TEXT, adet INT, medyan_fiyat INT, medyan_m2_fiyat INT, medyan_yas INT, UNIQUE(tarih,tip,oda));
+    CREATE TABLE IF NOT EXISTS piyasa(tarih TEXT, tip TEXT, m2_fiyat INT, yillik_degisim REAL, ort_fiyat INT, UNIQUE(tarih,tip));
     CREATE TABLE IF NOT EXISTS calisma(tarih TEXT, tip TEXT, ilan INT, yeni INT, kapanan INT, sure_sn REAL);""")
     ses = requests.Session()
     print("Sirintepe ilan takibi basliyor\n")
     adim = [0]; toplam_adim = 12
     def ilerleme(msg):
         adim[0] += 1; bar(min(adim[0], toplam_adim), toplam_adim, msg)
+    bugun_liste = {}
     for tip, url, ust in KAYNAKLAR:
         ts = time.time()
         try:
@@ -92,6 +95,7 @@ def main():
             print(f"\nHATA ({tip}): {e}\nKayit degistirilmedi."); continue
         if not ilanlar:
             print(f"\nUYARI ({tip}): hic ilan okunamadi, debug_{tip}.html kaydedildi. Kayit degistirilmedi."); continue
+        bugun_liste[tip] = ilanlar
         simdi = {x["no"] for x in ilanlar}; yeni = 0
         for x in ilanlar:
             row = db.execute("SELECT son_fiyat FROM ilan WHERE no=?", (x["no"],)).fetchone()
@@ -110,6 +114,35 @@ def main():
         db.execute("INSERT INTO calisma VALUES(?,?,?,?,?,?)", (bugun, tip, len(ilanlar), yeni, kap, round(time.time()-ts, 1)))
         db.commit()
         print(f"\n{tip}: {len(ilanlar)} ilan, {yeni} yeni, {kap} kapanan, {time.time()-ts:.0f} sn")
+    import statistics as st
+    for tip, liste in bugun_liste.items():
+        for oda in ("1+1", "2+0", "2+1", "3+1"):
+            x = [i for i in liste if i["oda"] == oda]
+            if not x: continue
+            yas = []
+            for i in x:
+                try: yas.append((dt.date.today() - dt.datetime.strptime(i["tarih"], "%d.%m.%Y").date()).days)
+                except Exception: pass
+            m2 = [i["fiyat"] / i["m2"] for i in x if i["m2"]]
+            db.execute("INSERT OR REPLACE INTO ozet VALUES(?,?,?,?,?,?,?)", (bugun, tip, oda, len(x),
+                int(st.median(i["fiyat"] for i in x)), int(st.median(m2)) if m2 else 0, int(st.median(yas)) if yas else 0))
+    for tip, yol_p in (("satilik", "satilik-daire"), ("kiralik", "kiralik-daire")):
+        try:
+            r = ses.get(f"{BASE}/emlak-piyasasi/{yol_p}/{MAHALLE}", headers=H, timeout=30)
+            t = BeautifulSoup(r.text, "lxml").get_text(" ", strip=True)
+            a = re.search(r"([\d.]+)\s*₺/m²", t); b = re.search(r"Yıllık Değişim\s*([+-]?[\d.,]+)\s*%", t)
+            c = re.search(r"Ortalama (?:Fiyat|Kira)\s*₺\s*([\d.]+)", t)
+            if a:
+                db.execute("INSERT OR REPLACE INTO piyasa VALUES(?,?,?,?,?)", (bugun, tip, int(a.group(1).replace(".", "")),
+                    float(b.group(1).replace(",", ".")) if b else None, int(c.group(1).replace(".", "")) if c else None))
+            else:
+                print(f"\nUYARI: {tip} piyasa sayfasi okunamadi")
+        except Exception as e:
+            print(f"\nUYARI: {tip} piyasa hatasi: {e}")
+    db.commit()
+    for ad in ("ozet", "piyasa"):
+        with open(os.path.join(HERE, "data", ad + ".csv"), "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f); cur = db.execute(f"SELECT * FROM {ad} ORDER BY tarih, tip"); w.writerow([d[0] for d in cur.description]); w.writerows(cur)
     yol = os.path.join(HERE, "data", "ilanlar.csv")
     with open(yol, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f); cur = db.execute("""SELECT no,tip,oda,m2,kat,son_fiyat,ilk_fiyat,ilan_tarihi,ilk_gorulme,son_gorulme,aktif,kapanma,
