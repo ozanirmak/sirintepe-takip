@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Şirintepe İlan Takibi</title>
+<style>body{font:14px system-ui;margin:16px;background:#F0EEE9;color:#444B6E}table{border-collapse:collapse;width:100%;background:#fff}
+th,td{padding:6px 8px;border-bottom:1px solid #E6E8F2;text-align:left}th{background:#A9C3EE;cursor:pointer}h1{font-size:20px}.k{display:inline-block;background:#fff;border-radius:14px;padding:10px 14px;margin:0 8px 8px 0}</style>
+<h1>Şirintepe İlan Takibi</h1><div id=s></div>
+<select id=f><option value="">Hepsi</option><option>satilik</option><option>kiralik</option></select>
+<select id=o><option value="">Tüm odalar</option><option>1+1</option><option>2+0</option><option>2+1</option></select>
+<label><input type=checkbox id=a checked> sadece aktif</label><p id=t></p><table id=tb></table>
+<script>
+const med=a=>{a=[...a].sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:0};
+fetch('data/ilanlar.csv').then(r=>r.text()).then(tx=>{
+ const L=tx.replace(/^﻿/,'').trim().split('\n'),H=L[0].split(',');
+ const R=L.slice(1).map(l=>{const c=l.split(',');const o={};H.forEach((h,i)=>o[h]=c[i]);return o});
+ let sort='son_fiyat',dir=1;
+ function draw(){
+  const f=document.getElementById('f').value,o=document.getElementById('o').value,a=document.getElementById('a').checked;
+  const d=R.filter(r=>(!f||r.tip==f)&&(!o||r.oda==o)&&(!a||r.aktif=='1'));
+  const s=document.getElementById('s');s.innerHTML='';
+  for(const t of ['satilik','kiralik'])for(const od of ['1+1','2+0']){
+   const x=R.filter(r=>r.tip==t&&r.oda==od&&r.aktif=='1');if(!x.length)continue;
+   s.innerHTML+=`<div class=k><b>${t} ${od}</b><br>${x.length} ilan · medyan ${med(x.map(r=>+r.son_fiyat)).toLocaleString('tr')} ₺ · ${Math.round(med(x.map(r=>r.son_fiyat/r.m2)))} ₺/m² · ort. ilan yaşı ${Math.round(med(x.map(r=>+r.gun)))} gün</div>`}
+  d.sort((p,q)=>(isNaN(+p[sort])?p[sort].localeCompare(q[sort]):p[sort]-q[sort])*dir);
+  document.getElementById('t').textContent=d.length+' ilan';
+  document.getElementById('tb').innerHTML='<tr>'+['tip','oda','m2','kat','son_fiyat','ilk_fiyat','ilan_tarihi','gun','aktif'].map(h=>`<th data-h=${h}>${h}</th>`).join('')+'<th>link</th></tr>'+
+   d.map(r=>'<tr>'+['tip','oda','m2','kat','son_fiyat','ilk_fiyat','ilan_tarihi','gun','aktif'].map(h=>`<td>${r[h]}</td>`).join('')+`<td><a href="${r.url}">aç</a></td></tr>`).join('');
+  document.querySelectorAll('th[data-h]').forEach(e=>e.onclick=()=>{dir=sort==e.dataset.h?-dir:1;sort=e.dataset.h;draw()})}
+ ['f','o','a'].forEach(i=>document.getElementById(i).onchange=draw);draw()});
+</script>

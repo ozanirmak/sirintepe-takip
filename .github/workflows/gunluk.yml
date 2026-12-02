@@ -1,0 +1,23 @@
+name: Gunluk ilan takibi
+on:
+  schedule:
+    - cron: "0 3 * * *"   # 06:00 Turkiye saati
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests beautifulsoup4 lxml
+      - run: python takip.py
+      - name: Kaydet
+        run: |
+          git config user.name "ilan-takip"
+          git config user.email "ilan-takip@users.noreply.github.com"
+          git add data debug_*.html 2>/dev/null || git add data
+          git diff --cached --quiet || git commit -m "Gunluk veri $(date -u +%F)"
+          git push
