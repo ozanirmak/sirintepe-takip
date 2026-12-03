@@ -1,23 +1,52 @@
 name: Gunluk ilan takibi
 on:
   schedule:
-    - cron: "0 3 * * *"   # 06:00 Turkiye saati
+    # GitHub tam saat basindaki (:00) cron'lari yogunlukta dusurebiliyor; bu yuzden
+    # dakikalari kasitli olarak dagittik ve yedek calismalar ekledik (UTC).
+    - cron: "17 3 * * *"   # 06:17 TR  (ana)
+    - cron: "43 5 * * *"   # 08:43 TR  (yedek 1)
+    - cron: "29 9 * * *"   # 12:29 TR  (yedek 2)
+    - cron: "37 17 * * *"  # 20:37 TR  (yedek 3)
   workflow_dispatch:
+    inputs:
+      zorla:
+        description: "Bugun veri olsa bile calistir (true/false)"
+        default: "false"
 permissions:
   contents: write
+concurrency:
+  group: ilan-takip
+  cancel-in-progress: false
 jobs:
   cek:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Europe/Istanbul
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Bugun zaten cekildi mi?
+        id: kontrol
+        run: |
+          BUGUN=$(TZ=Europe/Istanbul date +%F)
+          if [ "${{ github.event.inputs.zorla }}" != "true" ] && grep -q "^$BUGUN," data/ozet.csv 2>/dev/null; then
+            echo "atla=true" >> "$GITHUB_OUTPUT"; echo "Bugun ($BUGUN) veri var, atlandi."
+          else
+            echo "atla=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.kontrol.outputs.atla == 'false'
+        uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install requests beautifulsoup4 lxml
-      - run: python takip.py
-      - name: Kaydet
+      - if: steps.kontrol.outputs.atla == 'false'
+        run: pip install requests beautifulsoup4 lxml
+      - if: steps.kontrol.outputs.atla == 'false'
+        run: python takip.py
+      - if: steps.kontrol.outputs.atla == 'false'
+        name: Kaydet
         run: |
           git config user.name "ilan-takip"
           git config user.email "ilan-takip@users.noreply.github.com"
-          git add data debug_*.html 2>/dev/null || git add data
-          git diff --cached --quiet || git commit -m "Gunluk veri $(date -u +%F)"
-          git push
+          git add data
+          git add debug_*.html 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "Gunluk veri $(TZ=Europe/Istanbul date +%F)"
+          for i in 1 2 3; do git pull --rebase -X theirs -q && git push && break || sleep 5; done
