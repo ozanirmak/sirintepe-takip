@@ -43,6 +43,21 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1p
 <li>Kiralık ilan sayısı tepe değerin altında ve kiralık medyan yaşı kısa (kira talebi canlı).</li>
 <li>Kredi faizi yeni dip yaptıysa veya faiz indirim beklentisi varsa taksit hesabını yenile.</li></ol></section>
 
+<section id="alt"><h2>Canlı karşılaştırma: kira mı, faiz mi, altın mı?</h2><div id="alt-ic"><small>Yükleniyor…</small></div>
+<small>Kira: kendi ilan logumuzdaki son günün medyanları. Faiz, enflasyon ve altın: Rasat (finans-analiz) ortak verisi, her iş günü güncellenir. Brüt rakamlar; aidat, vergi, boş ay ve stopaj dahil değil.</small></section>
+<script>
+(async()=>{const el=document.getElementById("alt-ic"),f=(v,d=1)=>v==null?"—":Number(v).toLocaleString("tr-TR",{maximumFractionDigits:d});
+try{const [o,c]=await Promise.all([fetch("/finans-analiz/data/ortak.json",{cache:"no-store"}).then(r=>r.json()),fetch("data/ozet.csv",{cache:"no-store"}).then(r=>r.text())]);
+const sat=c.replace(/^\uFEFF/,"").trim().split("\n").slice(1).map(l=>l.split(",")),son=(t,o2)=>sat.filter(x=>x[1]==t&&x[2]==o2).pop();
+const F=o.faiz||{},g=o.altin||{},kur=(o.dolar||{}).kur,e12=(F.enflasyon_beklentisi||{})["12 ay sonra"];
+let s="<table><tr><th>Seçenek</th><th>Yıllık getiri</th><th>Not</th></tr>";
+for(const od of ["1+1","2+0"]){const k=son("kiralik",od),a=son("satilik",od);if(!k||!a)continue;const y=+k[4]*12/ +a[4]*100;
+ s+=`<tr><td>${od} kirada (${f(a[4],0)} ₺, kira ${f(k[4],0)} ₺)</td><td><b>%${f(y)}</b> + değer artışı</td><td>dolar bazında ${f(a[4]/kur,0)} $, ${f(a[4]/g.gram_tl,0)} gram altın</td></tr>`;}
+s+=`<tr><td>TL faiz (politika faizi)</td><td><b>%${f(F.politika_faizi)}</b> brüt</td><td>yılbaşından beri %${f(F.tl_faiz_yb_getiri_yuzde)}; mevduat net getirisi bunun altında</td></tr>`;
+s+=`<tr><td>Gram altın</td><td>yılbaşından %${f((o.yilbasindan_getiri_yuzde||{})["Gram altın"])}</td><td>${g.ozet||""}</td></tr></table>`;
+s+=`<div class=k>Enflasyon beklentisi 12 ay sonra %${f(e12)}. Kira getirisi tek başına enflasyonun altında kalıyor; konutun enflasyonu yenmesi için yıllık değer artışı en az %${f(e12-(+son("kiralik","1+1")[4]*12/ +son("satilik","1+1")[4]*100))} olmalı (1+1). Piyasa katılımcıları politika faizinin önümüzdeki dönemde %${f((F.faiz_patikasi_anket||[]).slice(-1)[0])} seviyesine inmesini bekliyor; faiz inişi kredi taksitlerini düşürür, kural 4'teki kredi hesabını o zaman yenile.</div>`;
+el.innerHTML=s;}catch(e){el.innerHTML="<small>Finans verisi alınamadı.</small>";}})();
+</script>
 <section><h2>Eksik veri ve taktik listesi</h2><table>
 <tr><th>#</th><th>Konu</th><th>Durum</th></tr>
 <tr><td>1</td><td>Kiralık ilan sayısı ve yaşı zaman serisi (mevsim eğrisi)</td><td>Bugün başladı, <b>günlük özet tablosu eklendi</b></td></tr>
@@ -52,7 +67,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1p
 <tr><td>5</td><td>Güncel örgün öğrenci sayısı (YÖK İstatistik) ve KYK yurt kapasitesi</td><td>Eksik. Eski veriler: 2021'de ~70 bin örgün öğrenci, Osmangazi 29.650 (2022-23)</td></tr>
 <tr><td>6</td><td>Yeni konut arzı (Şirintepe/Tepebaşı yapı izni, yeni bina sayısı)</td><td>Eksik, kira rekabetini belirler</td></tr>
 <tr><td>7</td><td>Gider kalemleri (aidat, emlak vergisi, DASK, boş dönem, eşya)</td><td>Model dışında, kullanıcıdan gerçek rakam gerekir</td></tr>
-<tr><td>8</td><td>Alternatif getiri (altın, mevduat) ile aynı dönem karşılaştırması</td><td>Eksik, altın modeliyle bağlanacak</td></tr>
+<tr><td>8</td><td>Alternatif getiri (altın, mevduat) ile aynı dönem karşılaştırması</td><td><b>Bağlandı</b>: yukarıdaki canlı karşılaştırma (Rasat ortak verisi)</td></tr>
 <tr><td>9</td><td>Kira artış kuralı ve vergi (beyan) etkisi</td><td>Doğrulanacak</td></tr>
 <tr><td>10</td><td>Sahibinden doğrulaması</td><td>Hukuki/teknik riskli, şimdilik kapalı</td></tr></table></section>
 
